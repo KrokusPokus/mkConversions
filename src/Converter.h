@@ -8,7 +8,8 @@
 #include <QStringList>
 
 // Processes the file list asynchronously.
-// Exactly one external process is started per file; pause takes effect between two
+// One external process per file does the conversion, for some conversions a second one checks the source for
+// damage before it is deleted. The target is written under a temporary name and renamed at the end. Pause takes effect between two
 // files, abort cleanly terminates the running process.
 class CConverter : public QObject
 {
@@ -43,7 +44,13 @@ private:
     void ProcessNext();
     void OnProcessFinished(int nExitCode, QProcess::ExitStatus eStatus);
     void OnProcessError(QProcess::ProcessError eError);
-    void CompleteCurrent(bool bSuccess, const QString& sDetails);
+    void StartProcess(const QString& sProgram, const QStringList& aArgs);
+    void DropProcess();
+    void FailCurrent(const QString& sDetails);
+    void FinishCurrent(bool bSourceDamaged);    // converted: rename the target; delete the source unless damaged
+    void NextFile();
+    void RemovePartFile();
+    bool HasDamageMessage() const;
     void AddError(const QString& sMessage);
     QString TailOfOutput() const;
 
@@ -56,6 +63,8 @@ private:
     QProcess*         m_pProcess = nullptr;
     QString           m_sCurrentSource;
     QString           m_sCurrentTarget;
+    QString           m_sPartFile;              // the target while it is being written
+    bool              m_bVerifying = false;     // the running process is the check of the source
     QByteArray        m_baOutput;
 
     bool              m_bPauseRequested = false;

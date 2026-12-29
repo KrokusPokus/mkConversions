@@ -3,10 +3,12 @@
 #include <QCollator>
 #include <QCoreApplication>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
 #include <QSet>
+#include <QtEndian>
 
 #include <algorithm>
 #include <cstdlib>
@@ -61,6 +63,25 @@ namespace {
 using ArgsFn = std::function<QStringList(const QString& sSource, const QString& sTarget)>;
 
 // ===================================================================================== Helper functions
+
+// Reject animated PNG files (APNG): ImageMagick reads only the first frame and also counts only one.
+// An APNG has an "acTL" chunk before the image data.
+QString CheckStillPng(const QString& sSource)
+{
+    QFile f(sSource);
+    if (!f.open(QIODevice::ReadOnly) || f.read(8) != QByteArray::fromHex("89504e470d0a1a0a"))
+        return {};  // not readable or not a PNG file -> the actual conversion reports the error
+
+    while (true) {
+        const QByteArray baHeader = f.read(8);      // length of the data, chunk type
+        if (baHeader.size() < 8 || baHeader.endsWith("IDAT"))
+            return {};
+        if (baHeader.endsWith("acTL"))
+            return QCoreApplication::translate("Conversions", "File is an animation (only still images are supported).");
+        if (!f.seek(f.pos() + qFromBigEndian<quint32>(baHeader.constData()) + 4))   // + checksum
+            return {};
+    }
+}
 
 // Reject animated WebP/JXL files: for JXL, ImageMagick would silently read only the first frame,
 // for WebP it would write several target files (name-0.png, name-1.png, ...). Since the source file
@@ -180,7 +201,8 @@ SCommand ImageCommand(const QString& sSrc, const QString& sTgt)
         return { kMagick, Magick({ "-define", "webp:lossless=true" }) };
     if (sTgt == "webp")
         return { kMagick, Magick({ "-quality", "90" }) };
-    return { kMagick, Magick({}) };     // bmp
+    // bmp: cannot store the EXIF orientation -> rotate the pixels, otherwise photos end up lying on their side
+    return { kMagick, Magick({ "-auto-orient" }) };
 }
 
 // ------------------------------------------------------------------------------------- Audio
@@ -238,6 +260,7 @@ void AddCategory(QList<SConversion>& aOut, EMediaCategory eCategory,
                  const std::function<SCommand(const QString&, const QString&)>& fnCommand)
 {
     for (const SSourceFormat& src : aSources) {
+        const bool bCompressedAudio = (src.sKey == "aac" || src.sKey == "mp3" || src.sKey == "mp4");
         const bool bAnimatable = (src.sKey == "jxl" || src.sKey == "webp");
 
         for (const STargetVariant& tgt : aTargets) {
@@ -257,6 +280,18 @@ void AddCategory(QList<SConversion>& aOut, EMediaCategory eCategory,
             conv.sProgram     = cmd.sProgram;
             conv.fnArgs       = cmd.fnArgs;
             conv.aHelperPrograms = cmd.aHelperPrograms;
+            conv.bDropsTracks = (eCategory == EMediaCategory::Video);
+
+            // Damaged sources: magick and ffmpeg print messages, lame and faad do not, and ffmpeg does not notice
+            // damage either when it only copies the audio data. flac and cjxl fail properly.
+            const bool bCopiesOnly = cmd.sProgram == kFFmpeg && cmd.fnArgs(QString(), QString()).contains(QStringLiteral("copy"));
+            conv.bMessagesMeanDamage = (cmd.sProgram == kMagick || cmd.sProgram == kFFmpeg);
+            conv.bVerifySource = bCompressedAudio && (cmd.sProgram == kLame || cmd.sProgram == kFaad || bCopiesOnly);
+            if (conv.bVerifySource && cmd.sProgram != kFFmpeg)
+                conv.aHelperPrograms.append(kFFmpeg);
+
+            if (src.sKey == "png")
+                conv.fnCheckSource = CheckStillPng;
             if (bAnimatable) {
                 conv.fnCheckSource = CheckStillImage;
                 if (src.sKey == "jxl")
@@ -299,6 +334,11 @@ const QList<SConversion>& AllConversions()
 {
     static const QList<SConversion> s_aConversions = BuildConversions();
     return s_aConversions;
+}
+
+QStringList VerifyArgs(const QString& sSource)
+{
+    return { "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-i", sSource, "-vn", "-sn", "-dn", "-f", "null", "-" };
 }
 
 QString FormatBytes(qint64 nBytes)

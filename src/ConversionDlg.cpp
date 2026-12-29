@@ -68,6 +68,14 @@ void SelectTarget(QComboBox* pTargets, const QString& sId)
     }
 }
 
+// Tooltip for targets that lose something, otherwise empty
+QString LossToolTip(const SConversion& conv)
+{
+    if (conv.bDropsTracks)
+        return CConversionDlg::tr("Only one audio track is kept: video and other tracks will be lost.");
+    return conv.bLossy ? CConversionDlg::tr("Lossy: quality will be lost.") : QString();
+}
+
 // Source format name of a row (all items of a row share the same source format)
 QString RowSourceName(const QComboBox* pTargets)
 {
@@ -283,10 +291,10 @@ void CConversionDlg::BuildColumns()
 
             QComboBox* pTargets = m_aRows.last().pTargets;
             pTargets->addItem(conv.sTargetLabel, static_cast<int>(i));
-            if (conv.bLossy) {
+            if (conv.NeedsConfirmation()) {
                 const int nItem = pTargets->count() - 1;
                 pTargets->setItemData(nItem, m_colLossy, Qt::ForegroundRole);
-                pTargets->setItemData(nItem, tr("Lossy: quality will be lost."), Qt::ToolTipRole);
+                pTargets->setItemData(nItem, LossToolTip(conv), Qt::ToolTipRole);
             }
         }
 
@@ -349,17 +357,17 @@ void CConversionDlg::SaveLastTarget(const SConversion& conv)
     state.endGroup();
 }
 
-// Show the row in red if the selected target is lossy
+// Show the row in red if something is lost with the selected target
 void CConversionDlg::UpdateRowColor(qsizetype nRow)
 {
     const SRow& row = m_aRows.at(nRow);
     const int nConv = row.pTargets->currentData().toInt();
-    const bool bLossy = row.pTargets->currentIndex() >= 0 && AllConversions().at(nConv).bLossy;
-    const QPalette& pal = bLossy ? m_paletteLossy : m_paletteNormal;
+    const QString sLoss = row.pTargets->currentIndex() >= 0 ? LossToolTip(AllConversions().at(nConv)) : QString();
+    const QPalette& pal = sLoss.isEmpty() ? m_paletteNormal : m_paletteLossy;
     row.pRadio->setPalette(pal);
     row.pArrow->setPalette(pal);
     row.pTargets->setPalette(pal);
-    row.pTargets->setToolTip(bLossy ? tr("Lossy: quality will be lost.") : QString());
+    row.pTargets->setToolTip(sLoss);
 }
 
 const SConversion* CConversionDlg::SelectedConversion() const
@@ -428,9 +436,11 @@ bool CConversionDlg::StartConversion()
         return false;
     }
 
-    if (conv.bLossy) {
+    if (conv.NeedsConfirmation()) {
         const auto eAnswer = QMessageBox::question(this, tr("Conversions"),
-                                                   tr("The selected conversion mode loses quality!\nReally continue?"),
+                                                   conv.bDropsTracks
+                                                       ? tr("Only one audio track is kept. The video and all other tracks are deleted with the source file!\nReally continue?")
+                                                       : tr("The selected conversion mode loses quality!\nReally continue?"),
                                                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (eAnswer != QMessageBox::Yes)
             return false;
