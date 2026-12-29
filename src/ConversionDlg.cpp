@@ -4,6 +4,7 @@
 #include "Converter.h"
 #include "ElidedLabel.h"
 
+#include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -131,6 +132,13 @@ void CConversionDlg::BuildUi(bool bRecursive)
         m_paletteLossy.setColor(eGroup, QPalette::WindowText, m_colLossy);
         m_paletteLossy.setColor(eGroup, QPalette::ButtonText, m_colLossy);
         m_paletteLossy.setColor(eGroup, QPalette::Text, m_colLossy);
+    }
+
+    // The opened list would inherit the red text of its drop-down list box. Only colors that are set explicitly prevent that.
+    m_paletteList = m_paletteNormal;
+    for (QPalette::ColorGroup eGroup : { QPalette::Active, QPalette::Inactive }) {
+        for (QPalette::ColorRole eRole : { QPalette::WindowText, QPalette::ButtonText, QPalette::Text })
+            m_paletteList.setColor(eGroup, eRole, m_paletteNormal.color(eGroup, eRole));
     }
 
     m_pRadioGroup = new QButtonGroup(this);
@@ -274,6 +282,7 @@ void CConversionDlg::BuildColumns()
                 row.pTargets = new QComboBox(pColumn);
                 row.pTargets->setFont(m_fontFixed);
                 row.pTargets->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+                row.pTargets->view()->setPalette(m_paletteList);
 
                 const auto nRow = m_aRows.size();
                 m_pRadioGroup->addButton(row.pRadio, static_cast<int>(nRow));

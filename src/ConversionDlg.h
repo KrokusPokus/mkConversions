@@ -92,6 +92,7 @@ private:
     QList<SRow>            m_aRows;
     QPalette               m_paletteNormal;
     QPalette               m_paletteLossy;
+    QPalette               m_paletteList;    // opened drop-down list: normal text, lossy items have their own color
     QColor                 m_colLossy;
     QPushButton*           m_pStartPauseButton = nullptr;
     CElidedLabel*          m_pInfoLine1 = nullptr;
