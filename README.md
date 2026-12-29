@@ -35,9 +35,9 @@ mkConversions [-r|--recursive] <files and/or folders...>
 | Target              | Command                                                                |
 |---------------------|------------------------------------------------------------------------|
 | PNG                 | `magick SRC [PNG24:]DST` (PNG24 only from BMP/JPG, otherwise alpha/16 bit are preserved) |
-| BMP                 | `magick SRC -auto-orient DST` (BMP cannot store the EXIF orientation)  |
+| BMP                 | `magick SRC -auto-orient DST` (BMP cannot store the EXIF orientation and has max. 8 bit/channel)  |
 | JXL Lossless        | `magick SRC -quality 100 DST`; from JPG: `cjxl --lossless_jpeg=1 SRC DST` (reversible via `djxl`) |
-| WEBP Lossless       | `magick SRC -define webp:lossless=true DST` (WebP supports max. 8 bit/channel) |
+| WEBP Lossless       | `magick SRC -define webp:lossless=true -define webp:exact=true DST` (WebP supports max. 8 bit/channel; `exact` keeps the colors of fully transparent pixels) |
 | JPG (Q92) *(lossy)* | `magick SRC -background white -alpha remove -alpha off -quality 92 DST` |
 | JXL (Q96) *(lossy)* | `magick SRC -quality 96 DST`                                           |
 | WEBP (Q90) *(lossy)*| `magick SRC -quality 90 DST`                                           |

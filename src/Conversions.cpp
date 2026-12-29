@@ -198,7 +198,8 @@ SCommand ImageCommand(const QString& sSrc, const QString& sTgt)
     if (sTgt == "jxl")
         return { kMagick, Magick({ "-quality", "96" }) };
     if (sTgt == "webp_lossless")
-        return { kMagick, Magick({ "-define", "webp:lossless=true" }) };
+        // exact: keep the colors of fully transparent pixels, too (otherwise replaced by better compressible ones)
+        return { kMagick, Magick({ "-define", "webp:lossless=true", "-define", "webp:exact=true" }) };
     if (sTgt == "webp")
         return { kMagick, Magick({ "-quality", "90" }) };
     // bmp: cannot store the EXIF orientation -> rotate the pixels, otherwise photos end up lying on their side
